@@ -8,6 +8,7 @@ import { BookReferenceNotes } from './BookReferenceNotes';
 import type { PublicBookCitation } from './book-reference-types';
 import {TerrainReasoning,terrainOf,type TerrainReasoningData,type TerrainMode} from './TerrainReasoning';
 import {FloodMappingNotes,type FloodMapping,type ValleyBoundary} from './ValleyEvidence';
+import {CatchmentNotes,type CatchmentSummary} from './Catchment';
 
 type Evidence = {
   sourceName?: string; sourceUrl?: string; sourceVersion?: string; attribution?: string;
@@ -27,6 +28,7 @@ type History = {
     scaleSensitivity?: { intersectionOverUnion: number; scalesMetres: number[]; areaKm2: number[] };
     terrainReasoning?:TerrainReasoningData;
     floodSupport?:FloodMapping;
+    catchment?:CatchmentSummary;
     boundaryEvidence?:Omit<ValleyBoundary,'estimatedEdges'|'studyCuts'>;
     contribution?: { author:string; basis:string; observedAt:string; statement:string; uncertainty:string; version:number; links:string[] };
     estimates?: { id: string; label: string; method: string; certainty: string; lengthKm: number; basis?: string; evidenceRecord?: string }[];
@@ -107,6 +109,7 @@ export function MappingHistory({ featureId, onLocate,terrainMode,onTerrainMode }
         </section>}
         {lineage.terrainReasoning&&<TerrainReasoning data={lineage.terrainReasoning} mode={terrainMode} onMode={history?.revisions[0].id===history?.revisionId?onTerrainMode:undefined}/>}
         {lineage.floodSupport&&<FloodMappingNotes data={lineage.floodSupport} boundary={lineage.boundaryEvidence}/>}
+        {lineage.catchment&&<CatchmentNotes data={lineage.catchment}/>}
         <dl><dt>Result</dt><dd>{lineage.status ? statusLabel(lineage.status) : 'Not recorded'}{lineage.geometryType && ` · ${lineage.geometryType}`}</dd>
           <dt>Processor</dt><dd>{lineage.processorVersion || 'Not recorded'}</dd></dl>
         <h3>Published inputs</h3>

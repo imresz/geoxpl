@@ -5,7 +5,7 @@ export async function api<T = any>(path: string, method = 'GET', body?: unknown,
   return data;
 }
 export type NetworkEndpoint = { coordinates: [number, number]; classification: string; nodeId: number; sourceUrl: string; receivingRiver?: string; joiningRiver?: string; namingEvidenceUrl?: string };
-export type ExtentEstimate = { kind: 'valley_floor' | 'terrain_valley'; label: string; coverage: 'partial'; scopeNote: string; evidenceUrl: string; sourceScale: string };
+export type ExtentEstimate = { kind: 'valley_floor' | 'terrain_valley' | 'drainage_catchment'; label: string; coverage: 'partial'; scopeNote: string; evidenceUrl: string; sourceScale: string };
 export type Interpolation = GeoJSON.Feature<GeoJSON.LineString, { id: string; label: string; kind: string; method: string; certainty: string; lengthKm: number; alternativeGroup?: string; evidenceUrl?: string }>;
 export type Plm25Extent = { officialName:string; dataset:string; scale:string; parcelCount:number; sourceVersionDates:string[]; retrievedAt:string; limitations:string[] };
 export type MetroReview = {

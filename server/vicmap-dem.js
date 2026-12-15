@@ -13,14 +13,16 @@ export const vicmapDemSource={name:'Vicmap Elevation 10m DEM - numeric elevation
 export const sha=value=>createHash('sha256').update(typeof value==='string'||Buffer.isBuffer(value)?value:JSON.stringify(value)).digest('hex');
 export const demSourceFingerprint=s=>sha({url:s.url,format:s.format,type:s.type,licence:s.licence,attribution:s.attribution,version:s.version});
 const LEVEL=13,SIZE=256,WORLD=40075016.68557849;
-export function elevationPlan(scope,bufferKm=6) {
-  if(!Array.isArray(scope)||scope.length!==4||!scope.every(Number.isFinite)||scope[0]<141||scope[2]>150||scope[1]<-39.3||scope[3]>-34||scope[0]>=scope[2]||scope[1]>=scope[3]||scope[2]-scope[0]>.7||scope[3]-scope[1]>.5)throw Error('Unsupported Victorian terrain study area.');
-  const bounds=bbox(buffer(bboxPolygon(scope),bufferKm,{units:'kilometers'})),n=2**LEVEL;
+export function elevationPlan(scope,bufferKm=6,profile='valley') {
+  if(!['valley','catchment'].includes(profile))throw Error('Unsupported elevation profile.');
+  const level=profile==='catchment'?11:LEVEL,maxWidth=profile==='catchment'?2.5:.7,maxHeight=profile==='catchment'?3.2:.5;
+  if(!Array.isArray(scope)||scope.length!==4||!scope.every(Number.isFinite)||scope[0]<141||scope[2]>150||scope[1]<-39.3||scope[3]>-34||scope[0]>=scope[2]||scope[1]>=scope[3]||scope[2]-scope[0]>maxWidth||scope[3]-scope[1]>maxHeight||!Number.isFinite(bufferKm)||bufferKm<0||bufferKm>20)throw Error('Unsupported Victorian terrain study area.');
+  const bounds=bbox(buffer(bboxPolygon(scope),bufferKm,{units:'kilometers'})),n=2**level;
   const tx=lon=>Math.floor((lon+180)/360*n),ty=lat=>Math.floor((1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)/2*n);
   const x0=tx(bounds[0]),x1=tx(bounds[2]),y0=ty(bounds[3]),y1=ty(bounds[1]);
   const count=(x1-x0+1)*(y1-y0+1);
   if(count<1||count>1200)throw Error('Terrain study requires too many elevation tiles.');
-  return {level:LEVEL,size:SIZE,resolution:WORLD/(n*SIZE),origin:[-WORLD/2,WORLD/2],x0,x1,y0,y1,count,bounds,scope};
+  return {level,size:SIZE,resolution:WORLD/(n*SIZE),origin:[-WORLD/2,WORLD/2],x0,x1,y0,y1,count,bounds,scope};
 }
 export function validateElevationService(metadata,plan) {
   const info=metadata.tileInfo,lod=info?.lods?.find(v=>v.level===plan.level);
@@ -42,7 +44,7 @@ async function retryLoad(load){
 }
 export async function retainVicmapElevation(source,scope,options={}) {
   if(source?.status!=='approved'||source.type!=='valley'||source.format!=='vic-dem10m'||source.url!==vicmapDemEndpoint||!source.licence?.trim()||!source.attribution?.trim())throw Error('Approved Vicmap 10m elevation source, licence and attribution are required.');
-  const plan=elevationPlan(scope),load=options.load||((url,limit,attempt)=>publicBytes(url,limit,'application/octet-stream',{addressIndex:attempt,connectTimeout:30000}));
+  const plan=elevationPlan(scope,options.bufferKm??6,options.profile||'valley'),load=options.load||((url,limit,attempt)=>publicBytes(url,limit,'application/octet-stream',{addressIndex:attempt,connectTimeout:30000}));
   const raw=await retryLoad(attempt=>(options.json||publicJson)(`${source.url}?f=json`,2_000_000,{addressIndex:attempt,connectTimeout:30000})),metadata=validateElevationService(raw,plan);
   const root=resolve(options.runtimeDir||'runtime','terrain-reasoning');await mkdir(root,{recursive:true});
   const namespace=sha({source:demSourceFingerprint(source),metadata}),tileRoot=join(root,'tiles',namespace);await mkdir(tileRoot,{recursive:true});

@@ -29,22 +29,26 @@ def progress(message):
     print('terrain reasoning: ' + message, file=sys.stderr, flush=True)
 
 
-def decode_tile(data):
+def decode_tile(data, allow_nodata=False):
     info = lerc.getLercBlobInfo(data)
     if info[0] != 0 or info[3:7] != (1, 257, 257, 1) or info[-1] > 0.101:
         raise ValueError('Unsupported numeric elevation tile dimensions, bands or compression error.')
     result, values, valid = lerc.decode(data)
-    if result != 0 or values.shape != (257, 257) or (valid is not None and not valid.all()) or not np.isfinite(values).all():
+    if result != 0 or values.shape != (257, 257) or (not allow_nodata and ((valid is not None and not valid.all()) or not np.isfinite(values).all())):
         raise ValueError('Elevation tile has missing or invalid height samples.')
-    if values.min() < -100 or values.max() > 2300:
+    values = values.astype(np.float32)
+    if valid is not None:
+        values[~valid] = np.nan
+    finite = values[np.isfinite(values)]
+    if finite.size and (finite.min() < -100 or finite.max() > 2300):
         raise ValueError('Elevation tile contains implausible Victorian heights.')
-    return values.astype(np.float32)
+    return values
 
 
-def mosaic(manifest):
+def mosaic(manifest, allow_nodata=False):
     p = manifest['plan']
     nx, ny = p['x1'] - p['x0'] + 1, p['y1'] - p['y0'] + 1
-    if p['level'] not in (13,14) or p['size'] != 256 or nx < 1 or ny < 1 or nx * ny > 1200 or len(manifest['entries']) != nx * ny:
+    if p['level'] not in ((11,13,14) if allow_nodata else (13,14)) or p['size'] != 256 or nx < 1 or ny < 1 or nx * ny > 1200 or len(manifest['entries']) != nx * ny:
         raise ValueError('Incomplete or oversized elevation manifest.')
     grid = np.full((ny * 256 + 1, nx * 256 + 1), np.nan, dtype=np.float32)
     seen = set()
@@ -55,14 +59,14 @@ def mosaic(manifest):
         data = Path(entry['path']).read_bytes()
         if hashlib.sha256(data).hexdigest() != entry['checksum']:
             raise ValueError('Elevation snapshot checksum changed.')
-        values = decode_tile(data)
+        values = decode_tile(data, allow_nodata=True) if allow_nodata else decode_tile(data)
         target = grid[y*256:y*256+257, x*256:x*256+257]
-        overlap = np.isfinite(target)
+        overlap = np.isfinite(target) & np.isfinite(values)
         if overlap.any() and np.max(np.abs(target[overlap] - values[overlap])) > 0.202:
             raise ValueError('Elevation cache tile seams are inconsistent.')
-        target[:] = values
+        target[np.isfinite(values)] = values[np.isfinite(values)]
         seen.add((x, y))
-    if not np.isfinite(grid).all():
+    if not allow_nodata and not np.isfinite(grid).all():
         raise ValueError('Elevation mosaic is incomplete.')
     # Elevation cache tiles have 257 shared-edge node samples, not 256 image pixels.
     resolution = p['resolution']

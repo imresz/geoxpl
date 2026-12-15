@@ -32,6 +32,7 @@ export function mappingLineage(snapshot) {
     processorVersion: snapshot.algorithmVersion,
     status: snapshot.status,
     geometryType: snapshot.geometry?.type,
+    ...(snapshot.catchment?{catchment:(({geometry,bbox,boundaryEvidence,riverGeometry,evidence,extentEstimate,...summary})=>summary)(snapshot.catchment)}:{}),
     ...(snapshot.floodSupport?{floodSupport:(({geometry,bbox,...summary})=>summary)(snapshot.floodSupport)}:{}),
     ...(snapshot.boundaryEvidence?{boundaryEvidence:(({estimatedEdges,studyCuts,...summary})=>summary)(snapshot.boundaryEvidence)}:{}),
     ...(snapshot.terrainReasoning ? {terrainReasoning:(( {stableCore,outerEnvelope,...reasoning})=>({...reasoning,stableCore:{areaKm2:stableCore.areaKm2},outerEnvelope:{areaKm2:outerEnvelope.areaKm2}}))(snapshot.terrainReasoning)} : {}),

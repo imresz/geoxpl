@@ -8,3 +8,4 @@
 .map-legend .layer-controls { border-top:1px solid var(--border); padding-top:6px; }
 .map-legend .layer-controls summary { cursor:pointer; font-size:11px; }
 .map-legend .layer-controls > div { display:grid; gap:7px; padding-top:9px; line-height:1.4; }
+.geometry-modes.three-modes { grid-template-columns:repeat(3,minmax(0,1fr)); }

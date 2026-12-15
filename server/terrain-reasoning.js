@@ -10,10 +10,11 @@ import { terrainPilotVersion,terrainPilots } from './terrain-pilot-config.js';
 import { drainageFingerprint } from './valley-floor.js';
 import { deriveFloodSupportedValley } from './flood-supported-valley.js';
 import { floodFingerprint } from './flood-evidence.js';
+import { deriveDemCatchment } from './dem-catchment.js';
 
 const project=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 export const terrainReasoningSchema=z.object({pilotId:z.enum(['yarra','ovens','loddon']),sourceId:z.string().min(1),
-  drainageFeatureId:z.string().min(1),drainageChecksum:z.string().regex(/^[a-f0-9]{64}$/),floodSupport:z.object({sourceId:z.string().min(1)}).strict().optional()}).strict();
+  drainageFeatureId:z.string().min(1),drainageChecksum:z.string().regex(/^[a-f0-9]{64}$/),floodSupport:z.object({sourceId:z.string().min(1)}).strict().optional(),catchment:z.boolean().optional()}).strict();
 export function pilotInput(config,drainage) {
   const settings=terrainReasoningSchema.parse(config),pilot=terrainPilots.find(p=>p.id===settings.pilotId);
   if(!drainage||drainage.id!==settings.drainageFeatureId||drainage.type!=='river'||drainage.method!=='geofabric_directed_main_stem'||
@@ -24,7 +25,7 @@ export function pilotInput(config,drainage) {
 }
 export function runReasoning(python,manifest,input,options={}) {
   return new Promise((accept,reject)=>{
-    if(options.script&&!['reasoning.py','flood_valley.py'].includes(options.script))return reject(Error('Unsupported terrain processor.'));
+    if(options.script&&!['reasoning.py','flood_valley.py','catchment.py'].includes(options.script))return reject(Error('Unsupported terrain processor.'));
     const child=execFile(python,[join(project,'terrain',options.script||'reasoning.py'),manifest,input],{windowsHide:true,timeout:options.timeout||900000,maxBuffer:16_000_000,
       env:{...process.env,NUMBA_NUM_THREADS:'2',...(options.pythonPath?{PYTHONPATH:options.pythonPath}:{})}},(error,stdout,stderr)=>{
       if(error){let message;try{message=JSON.parse(stderr.trim().split(/\r?\n/).at(-1)).error;}catch{}
@@ -98,17 +99,26 @@ export async function runTerrainPilot(store,job,options={}) {
   if((drainage.evidence||[]).some(e=>!store.sources().some(s=>s.id===e.sourceId&&s.status==='approved')))throw Error('A drainage evidence source is no longer approved.');
   const active=store.jobFeatures(job.id),old=store.db.prepare('SELECT data FROM features WHERE job_id=?').all(job.id).map(r=>JSON.parse(r.data));
   if(old.length>1)throw Error('Terrain pilot cannot replace a disambiguation list.');
+  if(config.catchment&&config.pilotId!=='loddon')throw Error('Catchment display is enabled only for the reviewed Loddon pilot.');
   store.updateJob(job.id,'pending','processing','Deriving terrain candidates and comparing uncertainty settings.');
   const result=await (options.terrainReasoner||deriveTerrainReasoning)(source,drainage,config,{runtimeDir:options.runtimeDir,floodSource,
     progress:message=>store.db.prepare('UPDATE jobs SET message=?,updated=? WHERE id=?').run(message,new Date().toISOString(),job.id),
     saveImport:(checksum,payload,metadata)=>store.addImport(source.id,job.id,checksum,payload,metadata),
     saveFloodImport:(checksum,payload,metadata)=>store.addImport(floodSource.id,job.id,checksum,payload,metadata)});
+  if(config.catchment){
+    result.catchment=await(options.catchmentReasoner||deriveDemCatchment)(source,drainage,config,{
+      runtimeDir:options.runtimeDir,python:options.python||process.env.TERRAIN_PYTHON||join(project,'.venv-terrain',process.platform==='win32'?'Scripts/python.exe':'bin/python'),
+      run:options.run||runReasoning,validate:(g,p)=>checkedGeometry(g,p,{nativeValidated:true}),
+      progress:message=>store.db.prepare('UPDATE jobs SET message=?,updated=? WHERE id=?').run(message,new Date().toISOString(),job.id),
+      saveImport:(checksum,payload,metadata)=>store.addImport(source.id,job.id,checksum,payload,metadata)});
+    result.evidence=[...result.evidence,result.catchment.evidence];
+  }
   const currentSource=store.sources().find(s=>s.id===config.sourceId),currentDrainage=store.feature(config.drainageFeatureId);
   const currentFlood=floodSource&&store.sources().find(s=>s.id===floodSource.id);
   if(floodSource&&(!currentFlood||currentFlood.status!=='approved'||floodFingerprint(currentFlood)!==beforeFlood))throw Error('Flood evidence changed during processing. Review and retry.');
   if(!currentSource||currentSource.status!=='approved'||demSourceFingerprint(currentSource)!==beforeSource||JSON.stringify(store.featureSettings(job.id))!==beforeSettings||
     !currentDrainage||drainageFingerprint(currentDrainage)!==config.drainageChecksum||currentDrainage.evidence.some(e=>!store.sources().some(s=>s.id===e.sourceId&&s.status==='approved')))throw Error('Terrain inputs changed during processing. Review and retry.');
-  if(active[0]?.terrainReasoning?.inputFingerprint===result.terrainReasoning.inputFingerprint)return store.updateJob(job.id,'partially_resolved','available_estimate','Unchanged terrain interpretation retained.',active[0].id);
+  if(active[0]?.terrainReasoning?.inputFingerprint===result.terrainReasoning.inputFingerprint&&active[0]?.catchment?.inputFingerprint===result.catchment?.inputFingerprint)return store.updateJob(job.id,'partially_resolved','available_estimate','Unchanged terrain interpretation retained.',active[0].id);
   const saved=store.saveFeature(job,{...result,identityKey:old[0]?.identityKey||`terrain-pilot:${config.pilotId}`});
   return store.updateJob(job.id,'partially_resolved','available_estimate','Terrain-derived interpretation available. The named extent, outer edge and study cuts remain uncertain.',saved.id);
 }

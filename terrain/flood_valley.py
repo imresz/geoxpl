@@ -86,18 +86,18 @@ def geographic(polygon):
     return result
 
 
-def outlined(polygon,study):
+def outlined(polygon,study,cell=CELL):
     if polygon.is_empty or not polygon.is_valid or polygon.geom_type not in ('Polygon','MultiPolygon'):
         raise ValueError('Invalid valley interpretation polygon.')
     perimeter=polygon.boundary
-    cut_zone=study.boundary.buffer(CELL*1.5)
+    cut_zone=study.boundary.buffer(cell*1.5)
     cuts=lines(perimeter.intersection(cut_zone))
     estimated=lines(perimeter.difference(cut_zone))
     collection=lambda parts:{'type':'FeatureCollection','features':[{'type':'Feature','properties':{},'geometry':geographic(line)} for line in parts]}
     cut_length=sum(p.length for p in cuts)
     return {'geometry':geographic(polygon),'boundaryEvidence':{'estimatedEdges':collection(estimated),'studyCuts':collection(cuts),
       'estimatedEdgeKm':sum(p.length for p in estimated)/1000,'studyCutKm':cut_length/1000,
-      'studyCutLengthShare':cut_length/perimeter.length if perimeter.length else 0,'cutToleranceMetres':CELL*1.5,
+      'studyCutLengthShare':cut_length/perimeter.length if perimeter.length else 0,'cutToleranceMetres':cell*1.5,
       'meaning':'Study-cut lines are processing limits, not inferred natural edges. Other lines are estimated terrain edges, not verified boundaries.'}}
 
 

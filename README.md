@@ -420,6 +420,22 @@ npm start
 
 The previous Loddon feature identity and all geometry revisions are retained; Yarra/Ovens pilots are not queued. The source format is `nccma-flood` and is excluded from automatic vector imports. Both flood and DEM approvals, versions, settings and river revision are rechecked before publication. `--retry` explicitly repeats a completed request; unchanged inputs do not add a geometry revision. Raw flood ZIPs and source snapshot metadata are stored in `runtime/flood-support`; keep this directory with `runtime/terrain-reasoning` and database backups. No AI research is involved. PyShp reads the bounded archive without extracting paths; Shapely/GEOS validates projected and geographic output topology before Node checks dimensions, structure and bounds, avoiding a duplicate quadratic JavaScript check on detailed source polygons.
 
+## Loddon DEM catchment display
+
+The configured Loddon Valley pilot can also retain a separate DEM-derived catchment estimate. The three display choices are Terrain extent, Valley floor and DEM catchment. The catchment includes upstream tributary basins and hills; it is not a valley or flood boundary. The saved Loddon river path remains visible for orientation. "How this was mapped" retains the drainage method, coverage checks, elevation checksum, approximate published-area comparison and limitations for each revision.
+
+The catchment processor uses the approved Vicmap numeric elevation service over a larger bounded domain, level-11 cache samples (76.4 projected metres), a 120 m equal-area analysis grid, and PyFlwDir D8 routing with depression filling. It unions land contributing to supported saved river reaches, rather than assuming that one outlet on the modified northern plain reliably describes all drainage. Only downstream adjustments up to 360 m onto channels with at least 5 km2 upstream area are accepted. At least 65% of mapped river cells must match; the actual match share is retained, not interpreted as confidence. Missing elevations are excluded, not interpolated. Study and missing-data cuts are recorded separately from estimated drainage divides. No detected cutoff does not prove a complete or correct catchment. Irrigation transfers, groundwater, culverts, levees and divided flows are not modelled. The approximately 15,000 km2 published Loddon catchment is a comparison only; a difference is not silently corrected.
+
+After installing the existing optional Python requirements and backing up SQLite, enable this display on the existing Loddon request:
+
+```powershell
+node --env-file-if-exists=.env scripts/update-loddon-catchment.mjs
+npm run build
+npm start
+```
+
+The saved job and checksummed tile cache make processing restart-safe. The previous valley and floor geometries remain unchanged, and earlier revisions remain available. Unchanged reruns add no revision. `--retry` explicitly requeues an existing catchment. Other features are not queued. Keep `runtime/terrain-reasoning` with the database backup. No new source approval or AI research is performed.
+
 ## Ubuntu deployment with Docker Compose
 
 Install Docker Engine and the Compose plugin using [Docker's Ubuntu instructions](https://docs.docker.com/engine/install/ubuntu/). Clone this repository and run:
